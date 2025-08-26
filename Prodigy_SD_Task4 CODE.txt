@@ -1,0 +1,92 @@
+# -----------------------------
+# 📌 Task-04: Sentiment Analysis (Prodigy Dataset)
+# -----------------------------
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import re
+import nltk
+from nltk.corpus import stopwords
+from nltk.stem import WordNetLemmatizer
+from wordcloud import WordCloud
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix
+
+# Download required nltk resources
+nltk.download('stopwords')
+nltk.download('wordnet')
+
+# 1. Load training & validation datasets
+train_df = pd.read_csv("twitter_training prodigy.txt", header=None, names=["ID", "Topic", "Sentiment", "Text"])
+val_df = pd.read_csv("twitter_validation prodigy.txt", header=None, names=["ID", "Topic", "Sentiment", "Text"])
+
+print("Training shape:", train_df.shape)
+print("Validation shape:", val_df.shape)
+print(train_df.head())
+
+# 2. Combine train + validation for analysis
+df = pd.concat([train_df, val_df], axis=0)
+
+# 3. Clean Sentiment labels (remove irregular ones like 'Irrelevant')
+df = df[df['Sentiment'].isin(['Positive', 'Negative', 'Neutral'])]
+
+# 4. Check sentiment distribution
+sns.countplot(data=df, x="Sentiment")
+plt.title("Sentiment Distribution")
+plt.show()
+
+# 5. Text Cleaning Function
+lemmatizer = WordNetLemmatizer()
+stop_words = set(stopwords.words('english'))
+
+def clean_text(text):
+    text = re.sub(r"http\S+|www\S+|https\S+", '', str(text))   # remove links
+    text = re.sub(r'@\w+|\#','', text)                        # remove mentions, hashtags
+    text = re.sub(r'[^A-Za-z\s]', '', text)                   # keep only letters
+    text = text.lower()                                       # lowercase
+    text = text.split()
+    text = [lemmatizer.lemmatize(word) for word in text if word not in stop_words]
+    return " ".join(text)
+
+df['cleaned_text'] = df['Text'].apply(clean_text)
+
+# 6. WordCloud for Positive Sentiment
+positive_words = " ".join(df[df['Sentiment']=='Positive']['cleaned_text'])
+wordcloud = WordCloud(width=800, height=400, background_color='white').generate(positive_words)
+plt.imshow(wordcloud, interpolation='bilinear')
+plt.axis('off')
+plt.title("Positive Sentiment WordCloud")
+plt.show()
+
+# 7. WordCloud for Negative Sentiment
+negative_words = " ".join(df[df['Sentiment']=='Negative']['cleaned_text'])
+wordcloud = WordCloud(width=800, height=400, background_color='black', colormap='Reds').generate(negative_words)
+plt.imshow(wordcloud, interpolation='bilinear')
+plt.axis('off')
+plt.title("Negative Sentiment WordCloud")
+plt.show()
+
+# 8. Feature Extraction using TF-IDF
+X = df['cleaned_text']
+y = df['Sentiment']
+
+tfidf = TfidfVectorizer(max_features=5000)
+X_vec = tfidf.fit_transform(X).toarray()
+
+# 9. Train/Test Split
+X_train, X_test, y_train, y_test = train_test_split(X_vec, y, test_size=0.2, random_state=42)
+
+# 10. Train Model
+model = LogisticRegression(max_iter=300)
+model.fit(X_train, y_train)
+
+# 11. Predictions & Evaluation
+y_pred = model.predict(X_test)
+
+print("\nClassification Report:\n", classification_report(y_test, y_pred))
+sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt="d", cmap="Blues")
+plt.title("Confusion Matrix")
+plt.show()
